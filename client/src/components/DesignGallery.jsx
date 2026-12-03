@@ -1,6 +1,19 @@
 import { useState } from "react";
 
-const CATEGORIES = ["All designs", "Fine line", "Blackwork", "Traditional", "Japanese"];
+const CATEGORIES = [
+  "All designs",
+  "Botanical study",
+  "Traditional",
+  "Japanese",
+  "Neo-Traditional",
+];
+
+function fallbackDesignImage(design, index) {
+  const designDetails = `${design.title} ${design.design_type}`.toLowerCase();
+  if (designDetails.includes("eagle")) return "/images/eagle.jpg";
+  if (designDetails.includes("koi")) return "/images/koi_fish.webp";
+  return index % 2 === 0 ? "/images/eagle.jpg" : "/images/koi_fish.webp";
+}
 
 export default function DesignGallery({ designs, artists, onSelectDesign }) {
   const [activeCategory, setActiveCategory] = useState("All designs");
@@ -90,9 +103,20 @@ export default function DesignGallery({ designs, artists, onSelectDesign }) {
               : "No designs match your search."}
           </p>
         )}
-        {filteredDesigns.map((design) => (
+        {filteredDesigns.map((design, index) => (
           <div key={design.design_id} className="design-card">
-            {design.image_url && <img src={design.image_url} alt={design.title} />}
+            <img
+              src={design.image_url || fallbackDesignImage(design, index)}
+              alt={design.title}
+              onError={(event) => {
+                if (event.currentTarget.dataset.fallbackApplied) {
+                  event.currentTarget.hidden = true;
+                  return;
+                }
+                event.currentTarget.dataset.fallbackApplied = "true";
+                event.currentTarget.src = fallbackDesignImage(design, index);
+              }}
+            />
             <div className="design-card-body">
               <h3 className="serif-card-title">{design.title}</h3>
               <p className="design-meta">

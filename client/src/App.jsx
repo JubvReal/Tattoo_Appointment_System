@@ -5,10 +5,11 @@ import AppointmentForm from "./components/AppointmentForm";
 import AppointmentTable from "./components/AppointmentTable";
 import AuthForm from "./components/AuthForm";
 import ArtistDashboard from "./components/ArtistDashboard";
+import AdminDashboard from "./components/AdminDashboard";
 import "./App.css";
 
 export default function App() {
-  const [activePage, setActivePage] = useState("designs"); // designs | appointment | login | register
+  const [activePage, setActivePage] = useState("designs"); // designs | appointment | admin | login | register
   const [currentUser, setCurrentUser] = useState(null);
   const [appointments, setAppointments] = useState([]);
   const [designs, setDesigns] = useState([]);
@@ -18,6 +19,7 @@ export default function App() {
   const [editingAppointment, setEditingAppointment] = useState(null);
   const [preselectedDesign, setPreselectedDesign] = useState(null);
   const isArtist = Number(currentUser?.user_type_id) === 2;
+  const isAdmin = Number(currentUser?.user_type_id) === 3;
 
   useEffect(() => {
     const fetchData = async () => {
@@ -54,16 +56,19 @@ export default function App() {
         setApiError("");
       } catch (error) {
         setApiError(error.response?.data?.error || "Could not update the appointment.");
-        return;
+        return false;
       }
       setEditingAppointment(null);
+      return true;
     } else {
       try {
         const res = await api.post("/appointments", data);
         setAppointments((prev) => [...prev, res.data]);
         setApiError("");
+        return true;
       } catch (error) {
         setApiError(error.response?.data?.error || "Could not create the appointment.");
+        return false;
       }
     }
   };
@@ -123,14 +128,15 @@ export default function App() {
       <AuthForm
         key={activePage}
         initialMode={activePage}
-        onLoginSuccess={(user) => {
+        onLoginSuccess={(user, token) => {
+          api.defaults.headers.common.Authorization = `Bearer ${token}`;
           setCurrentUser(user);
           setUsers((prev) => [
             user,
             ...prev.filter((item) => item.user_id !== user.user_id),
           ]);
           setApiError("");
-          setActivePage("appointment");
+          setActivePage(Number(user.user_type_id) === 3 ? "admin" : "appointment");
         }}
         onBackToDesigns={() => setActivePage("designs")}
       />
@@ -142,13 +148,27 @@ export default function App() {
       <nav className="top-navbar">
         <div
           className="brand-mark"
-          onClick={() => setActivePage(isArtist ? "appointment" : "designs")}
+          onClick={() =>
+            setActivePage(
+              isAdmin ? "admin" : isArtist ? "appointment" : "designs"
+            )
+          }
         >
           <strong>INK / STUDIO</strong>
           <span>TATTOO APPOINTMENT SYSTEM</span>
         </div>
 
-        {!isArtist && (
+        {isAdmin ? (
+          <div className="nav-links">
+            <button
+              type="button"
+              className={`nav-link ${activePage === "admin" ? "active" : ""}`}
+              onClick={() => setActivePage("admin")}
+            >
+              Admin
+            </button>
+          </div>
+        ) : !isArtist ? (
           <div className="nav-links">
             <button
               type="button"
@@ -165,7 +185,7 @@ export default function App() {
               Appointment
             </button>
           </div>
-        )}
+        ) : null}
 
         <div className="nav-actions">
           {currentUser ? (
@@ -175,6 +195,7 @@ export default function App() {
                 type="button"
                 className="btn-outline"
                 onClick={() => {
+                  delete api.defaults.headers.common.Authorization;
                   setCurrentUser(null);
                   setActivePage("designs");
                 }}
@@ -205,7 +226,15 @@ export default function App() {
 
       <main className="studio-main">
         {apiError && <p className="error-banner" role="alert">{apiError}</p>}
-        {isArtist ? (
+        {isAdmin ? (
+          <AdminDashboard
+            designs={designs}
+            onDesignsChanged={setDesigns}
+            artists={users.filter((user) => Number(user.user_type_id) === 2)}
+            currentUser={currentUser}
+            onUsersChanged={setUsers}
+          />
+        ) : isArtist ? (
           <ArtistDashboard
             appointments={appointments.filter(
               (appointment) =>
@@ -240,6 +269,7 @@ export default function App() {
               onSubmitAppointment={handleSaveAppointment}
               editingAppointment={editingAppointment}
               onCancelEdit={() => setEditingAppointment(null)}
+              onAuthRequested={(mode) => setActivePage(mode)}
               preselectedDesign={preselectedDesign}
               currentUser={currentUser}
               designs={designs}

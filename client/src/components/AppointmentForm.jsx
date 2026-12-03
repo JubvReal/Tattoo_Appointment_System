@@ -16,6 +16,12 @@ const INITIAL_FORM = {
 };
 
 const TIME_SLOTS = ["10:00", "13:00", "15:30", "18:00"];
+const DESIGN_PREFERENCES = [
+  "Botanical study",
+  "Traditional",
+  "Japanese",
+  "Neo-Traditional",
+];
 
 function getDurationHours(startDate, endDate) {
   const start = new Date(startDate);
@@ -27,12 +33,24 @@ export default function AppointmentForm({
   onSubmitAppointment,
   editingAppointment,
   onCancelEdit,
+  onAuthRequested,
   preselectedDesign,
   currentUser,
   designs,
   artists,
   paymentTypes,
 }) {
+  const initialDesign = editingAppointment
+    ? designs.find(
+        (design) =>
+          String(design.design_id) === String(editingAppointment.design_id)
+      )
+    : preselectedDesign;
+  const [selectedPreference, setSelectedPreference] = useState(
+    () => initialDesign?.design_type || ""
+  );
+  const [showAccountPrompt, setShowAccountPrompt] = useState(false);
+  const [showSuccessPrompt, setShowSuccessPrompt] = useState(false);
   const [formData, setFormData] = useState(() => {
     if (editingAppointment) {
       const [datePart = "", timePart = "13:00"] = (
@@ -72,16 +90,16 @@ export default function AppointmentForm({
     };
   });
 
-  const selectedDesignId = String(
-    formData.design_id || preselectedDesign?.design_id || designs[0]?.design_id || ""
-  );
+  const selectedDesignId = String(formData.design_id || "");
   const selectedDesignObj = designs.find(
     (design) => String(design.design_id) === selectedDesignId
+  );
+  const preferenceDesigns = designs.filter(
+    (design) => design.design_type === selectedPreference
   );
   const selectedArtistId = String(
     formData.artist_id ||
       selectedDesignObj?.artist_id ||
-      preselectedDesign?.artist_id ||
       artists[0]?.user_id ||
       ""
   );
@@ -97,6 +115,19 @@ export default function AppointmentForm({
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    if (name === "design_preference") {
+      setSelectedPreference(value);
+      setFormData((prev) => ({
+        ...prev,
+        design_id: "",
+        artist_id: "",
+        duration_hours: "1",
+        deposit_required: "0",
+        amount_paid: "0",
+      }));
+      return;
+    }
+
     if (name === "design_id") {
       const design = designs.find((item) => String(item.design_id) === value);
       setFormData((prev) => ({
@@ -116,8 +147,13 @@ export default function AppointmentForm({
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!currentUser) {
+      setShowAccountPrompt(true);
+      return;
+    }
+
     const start_datetime = `${formData.selected_date}T${formData.selected_time}`;
     const end = new Date(`${start_datetime}:00`);
     end.setHours(end.getHours() + Number(formData.duration_hours));
@@ -131,7 +167,7 @@ export default function AppointmentForm({
       )}`,
     ].join("T");
 
-    onSubmitAppointment({
+    const saved = await onSubmitAppointment({
       client_id: Number(currentUser.user_id),
       artist_id: Number(selectedArtistId),
       design_id: selectedDesignId ? Number(selectedDesignId) : null,
@@ -144,6 +180,9 @@ export default function AppointmentForm({
       payment_date: formData.payment_date || start_datetime,
       payment_method: selectedPaymentType?.payment_method || formData.payment_method,
     });
+    if (saved && !editingAppointment) {
+      setShowSuccessPrompt(true);
+    }
   };
 
   return (
@@ -156,21 +195,48 @@ export default function AppointmentForm({
         <p className="muted-copy">Choose your session details. We’ll take care of the rest.</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="booking-layout">
+      <form
+        onSubmit={handleSubmit}
+        className="booking-layout"
+        noValidate={!currentUser}
+      >
         <div className="booking-left">
           <div className="studio-card">
             <h3 className="step-title">01 / Your appointment</h3>
 
             <div className="form-grid">
               <div className="form-group">
-                <label>Selected design</label>
+                <label htmlFor="design_preference">Select preference</label>
                 <select
+                  id="design_preference"
+                  name="design_preference"
+                  value={selectedPreference}
+                  onChange={handleChange}
+                  required
+                >
+                  <option value="">Choose a preference</option>
+                  {DESIGN_PREFERENCES.map((preference) => (
+                    <option key={preference} value={preference}>
+                      {preference}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="design_id">Select design</label>
+                <select
+                  id="design_id"
                   name="design_id"
                   value={selectedDesignId}
                   onChange={handleChange}
                   required
+                  disabled={!selectedPreference || preferenceDesigns.length === 0}
                 >
-                  {designs.map((design) => (
+                  <option value="">
+                    {selectedPreference ? "Choose a design" : "Choose a preference first"}
+                  </option>
+                  {preferenceDesigns.map((design) => (
                     <option key={design.design_id} value={design.design_id}>
                       {design.title || design.design_type}
                     </option>
@@ -343,7 +409,7 @@ export default function AppointmentForm({
             type="submit"
             className="btn-gold full-width"
             style={{ marginTop: "18px" }}
-            disabled={!currentUser || designs.length === 0 || artists.length === 0 || paymentTypes.length === 0}
+            disabled={designs.length === 0 || artists.length === 0 || paymentTypes.length === 0}
           >
             {editingAppointment ? "Update appointment →" : "Continue to payment →"}
           </button>
@@ -360,6 +426,76 @@ export default function AppointmentForm({
           )}
         </aside>
       </form>
+
+      {showAccountPrompt && (
+        <div className="account-prompt-backdrop">
+          <section
+            className="account-prompt"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="account-prompt-title"
+            aria-describedby="account-prompt-message"
+          >
+            <h2 id="account-prompt-title" className="serif-subheading">
+              Sign in to continue
+            </h2>
+            <p id="account-prompt-message" className="muted-copy">
+              Log in or create an account to continue with your appointment and payment.
+            </p>
+            <div className="account-prompt-actions">
+              <button
+                type="button"
+                className="btn-gold full-width"
+                onClick={() => onAuthRequested("login")}
+              >
+                Log in
+              </button>
+              <button
+                type="button"
+                className="btn-outline full-width"
+                onClick={() => onAuthRequested("register")}
+              >
+                Create an account
+              </button>
+              <button
+                type="button"
+                className="link-muted"
+                onClick={() => setShowAccountPrompt(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {showSuccessPrompt && (
+        <div className="account-prompt-backdrop">
+          <section
+            className="account-prompt"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="appointment-success-title"
+            aria-describedby="appointment-success-message"
+          >
+            <h2 id="appointment-success-title" className="serif-subheading">
+              Appointment set!
+            </h2>
+            <p id="appointment-success-message" className="muted-copy">
+              Your appointment request has been submitted and is pending artist confirmation.
+            </p>
+            <div className="account-prompt-actions">
+              <button
+                type="button"
+                className="btn-gold full-width"
+                onClick={() => setShowSuccessPrompt(false)}
+              >
+                Done
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

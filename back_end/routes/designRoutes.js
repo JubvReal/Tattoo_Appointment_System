@@ -6,11 +6,12 @@ import {
   updateDesign,
   deleteDesign,
 } from "../controllers/DesignController.js";
+import { requireAdmin, requireAuthenticated } from "../middleware/auth.js";
 
 const router = express.Router();
-router.post("/", createDesign);
+router.post("/", requireAuthenticated, requireAdmin, createDesign);
 router.get("/", getDesigns);
 router.get("/:id", getDesignById);
-router.put("/:id", updateDesign);
-router.delete("/:id", deleteDesign);
+router.put("/:id", requireAuthenticated, requireAdmin, updateDesign);
+router.delete("/:id", requireAuthenticated, requireAdmin, deleteDesign);
 export default router;

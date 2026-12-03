@@ -55,6 +55,10 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    is_active: {
+      type: Boolean,
+      default: true,
+    },
   },
   {
     timestamps: true,

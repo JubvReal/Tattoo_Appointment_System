@@ -20,7 +20,7 @@ export default function AuthForm({
   onBackToDesigns,
 }) {
   const [isRegistering, setIsRegistering] = useState(initialMode === "register");
-  const [roleToggle, setRoleToggle] = useState("1"); // "1" = Client, "2" = Artist
+  const [roleToggle, setRoleToggle] = useState("1"); // "1" = Client, "2" = Artist, "3" = Admin login
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [registerData, setRegisterData] = useState(INITIAL_REGISTER);
@@ -40,8 +40,9 @@ export default function AuthForm({
       const { data } = await api.post("/auth/login", {
         email: loginEmail.trim(),
         password: loginPassword,
+        user_type_id: Number(roleToggle),
       });
-      onLoginSuccess(data);
+      onLoginSuccess(data.user, data.token);
     } catch (requestError) {
       setError(requestError.response?.data?.error || "Could not log in. Please try again.");
     } finally {
@@ -58,7 +59,7 @@ export default function AuthForm({
         ...registerData,
         user_type_id: Number(roleToggle),
       });
-      onLoginSuccess(data);
+      onLoginSuccess(data.user, data.token);
     } catch (requestError) {
       setError(requestError.response?.data?.error || "Could not create your account.");
     } finally {
@@ -115,20 +116,26 @@ export default function AuthForm({
         </p>
 
         <div className="role-switch">
-          <button
-            type="button"
-            className={`role-btn ${roleToggle === "1" ? "active" : ""}`}
-            onClick={() => setRoleToggle("1")}
-          >
-            Client
-          </button>
-          <button
-            type="button"
-            className={`role-btn ${roleToggle === "2" ? "active" : ""}`}
-            onClick={() => setRoleToggle("2")}
-          >
-            Artist
-          </button>
+          {(isRegistering
+            ? [
+                ["1", "Client"],
+                ["2", "Artist"],
+              ]
+            : [
+                ["1", "Client"],
+                ["2", "Artist"],
+                ["3", "Admin"],
+              ]
+          ).map(([role, label]) => (
+            <button
+              key={role}
+              type="button"
+              className={`role-btn ${roleToggle === role ? "active" : ""}`}
+              onClick={() => setRoleToggle(role)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {error && <p className="error-banner">{error}</p>}
@@ -244,6 +251,7 @@ export default function AuthForm({
             className="link-gold"
             onClick={() => {
               setIsRegistering(!isRegistering);
+              setRoleToggle("1");
               setError("");
             }}
           >

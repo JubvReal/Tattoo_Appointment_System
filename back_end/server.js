@@ -8,6 +8,7 @@ import paymentTypeRoutes from "./routes/paymentTypeRoutes.js";
 import designRoutes from "./routes/designRoutes.js";
 import appointmentRoutes from "./routes/appointmentRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
 
 dotenv.config();
 
@@ -25,6 +26,9 @@ app.get("/api/health", (req, res) => {
     dbState: mongoose.connection.readyState,
   });
 });
+app.get('/', (req, res) => {
+  res.send('Tattoo Appointment API is running');
+});
 
 // Users CRUD routes
 app.use("/api/users", userRoutes);
@@ -33,6 +37,7 @@ app.use("/api/payment-types", paymentTypeRoutes);
 app.use("/api/designs", designRoutes);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/admin", adminRoutes);
 
 if (!MONGO_URI) {
   console.error("Missing MONGO_URI in .env");
