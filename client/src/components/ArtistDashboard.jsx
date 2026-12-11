@@ -10,11 +10,49 @@ export default function ArtistDashboard({
   const [confirmingId, setConfirmingId] = useState(null);
   const [decliningId, setDecliningId] = useState(null);
   const [declineNote, setDeclineNote] = useState("");
+  const [period, setPeriod] = useState("day");
+  const [searchDate, setSearchDate] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const formatDate = (value) => {
     if (!value) return "—";
     return new Date(value).toLocaleString();
   };
+
+  const filteredAppointments = appointments.filter((appointment) => {
+    const appointmentDate = new Date(appointment.start_datetime);
+    if (Number.isNaN(appointmentDate.getTime())) return false;
+
+    if (searchDate) {
+      const selectedDate = new Date(`${searchDate}T00:00:00`);
+      const nextDate = new Date(selectedDate);
+      nextDate.setDate(nextDate.getDate() + 1);
+      if (appointmentDate < selectedDate || appointmentDate >= nextDate) return false;
+    } else if (period !== "all") {
+      const now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let end = new Date(start);
+
+      if (period === "week") {
+        const daysSinceMonday = (start.getDay() + 6) % 7;
+        start.setDate(start.getDate() - daysSinceMonday);
+        end = new Date(start);
+        end.setDate(end.getDate() + 7);
+      } else if (period === "month") {
+        start.setDate(1);
+        end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+      } else {
+        end.setDate(end.getDate() + 1);
+      }
+
+      if (appointmentDate < start || appointmentDate >= end) return false;
+    }
+
+    return (
+      statusFilter === "all" ||
+      String(appointment.status || "Pending").toLowerCase() === statusFilter
+    );
+  });
 
   const handleConfirm = async (appointment) => {
     const id = appointment._id || appointment.appointment_id;
@@ -46,14 +84,65 @@ export default function ArtistDashboard({
         <span className="eyebrow">ARTIST DASHBOARD</span>
         <h1 className="serif-heading">Your appointments.</h1>
         <p className="muted-copy">
-          Review client requests and confirm the sessions you can take.
+          Review appointment requests, confirm sessions, and search by date or status.
         </p>
       </div>
 
       <div className="card table-card">
-        <h2>Appointments ({appointments.length})</h2>
-        {appointments.length === 0 ? (
-          <p className="empty-state">You don’t have any appointments yet.</p>
+        <div className="filter-bar">
+          <div className="pill-group" role="group" aria-label="Appointment date range">
+            {[
+              ["day", "This day"],
+              ["week", "This week"],
+              ["month", "This month"],
+              ["all", "All time"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={`filter-pill ${period === value && !searchDate ? "active" : ""}`}
+                aria-pressed={period === value && !searchDate}
+                onClick={() => {
+                  setPeriod(value);
+                  setSearchDate("");
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="pill-group">
+            <label className="muted-small" htmlFor="appointment-search-date">
+              Search date
+            </label>
+            <input
+              id="appointment-search-date"
+              type="date"
+              value={searchDate}
+              onChange={(event) => setSearchDate(event.target.value)}
+              className="search-input"
+            />
+            <label className="muted-small" htmlFor="appointment-status-filter">
+              Status
+            </label>
+            <select
+              id="appointment-status-filter"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="search-input"
+            >
+              <option value="all">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="completed">Completed</option>
+              <option value="declined">Declined</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+        </div>
+        <h2>Appointments ({filteredAppointments.length})</h2>
+        {filteredAppointments.length === 0 ? (
+          <p className="empty-state">No appointments match these filters.</p>
         ) : (
           <div className="table-wrapper">
             <table>
@@ -67,7 +156,7 @@ export default function ArtistDashboard({
                 </tr>
               </thead>
               <tbody>
-                {appointments.map((appointment) => {
+                {filteredAppointments.map((appointment) => {
                   const recordId = appointment._id || appointment.appointment_id;
                   const client = clients.find(
                     (item) => Number(item.user_id) === Number(appointment.client_id)

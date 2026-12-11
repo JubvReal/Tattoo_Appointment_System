@@ -30,11 +30,17 @@ export default function AdminDashboard({
   designs,
   onDesignsChanged,
   artists,
+  appointments,
+  users: allUsers,
+  paymentTypes,
   currentUser,
   onUsersChanged,
 }) {
   const [activeTab, setActiveTab] = useState("designs");
   const [users, setUsers] = useState([]);
+  const [accountStatusFilter, setAccountStatusFilter] = useState("all");
+  const [accountRoleFilter, setAccountRoleFilter] = useState("all");
+  const [paymentSearchDate, setPaymentSearchDate] = useState("");
   const [designForm, setDesignForm] = useState(EMPTY_DESIGN);
   const [editingDesignId, setEditingDesignId] = useState(null);
   const [error, setError] = useState("");
@@ -184,6 +190,49 @@ export default function AdminDashboard({
     }
   };
 
+  const filteredUsers = users.filter((user) => {
+    const active = user.is_active !== false;
+    return (
+      (accountStatusFilter === "all" ||
+        (accountStatusFilter === "active" ? active : !active)) &&
+      (accountRoleFilter === "all" ||
+        Number(user.user_type_id) === Number(accountRoleFilter))
+    );
+  });
+
+  const paymentRecords = appointments
+    .filter((appointment) => {
+      if (!paymentSearchDate) return true;
+      const dateValue = appointment.payment_date || appointment.start_datetime;
+      const paymentDate = new Date(dateValue);
+      if (Number.isNaN(paymentDate.getTime())) return false;
+      const selectedDate = new Date(`${paymentSearchDate}T00:00:00`);
+      const nextDate = new Date(selectedDate);
+      nextDate.setDate(nextDate.getDate() + 1);
+      return paymentDate >= selectedDate && paymentDate < nextDate;
+    })
+    .sort(
+      (a, b) => {
+        const dateA = new Date(a.payment_date || a.start_datetime).getTime();
+        const dateB = new Date(b.payment_date || b.start_datetime).getTime();
+        return (Number.isNaN(dateB) ? 0 : dateB) - (Number.isNaN(dateA) ? 0 : dateA);
+      }
+    );
+  const totalPaid = appointments.reduce(
+    (total, appointment) => total + Number(appointment.amount_paid || 0),
+    0
+  );
+  const outstandingDeposits = appointments.reduce(
+    (total, appointment) =>
+      total +
+      Math.max(
+        Number(appointment.deposit_required || 0) -
+          Number(appointment.amount_paid || 0),
+        0
+      ),
+    0
+  );
+
   return (
     <section className="admin-dashboard">
       <header className="admin-header">
@@ -212,6 +261,15 @@ export default function AdminDashboard({
             onClick={() => setActiveTab("accounts")}
           >
             Accounts
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "payments"}
+            className={`admin-tab ${activeTab === "payments" ? "active" : ""}`}
+            onClick={() => setActiveTab("payments")}
+          >
+            Payments
           </button>
         </div>
       </header>
@@ -398,12 +456,41 @@ export default function AdminDashboard({
             )}
           </section>
         </div>
-      ) : (
+      ) : activeTab === "accounts" ? (
         <section className="admin-list">
-          <h2 className="serif-subheading">Studio accounts ({users.length})</h2>
+          <h2 className="serif-subheading">Studio accounts ({filteredUsers.length})</h2>
           <p className="muted-small">
             Deactivated accounts cannot sign in. Their appointment history is retained.
           </p>
+          <div className="filter-bar">
+            <label className="muted-small" htmlFor="account-status-filter">
+              User status
+              <select
+                id="account-status-filter"
+                className="search-input"
+                value={accountStatusFilter}
+                onChange={(event) => setAccountStatusFilter(event.target.value)}
+              >
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Deactivated</option>
+              </select>
+            </label>
+            <label className="muted-small" htmlFor="account-role-filter">
+              Account role
+              <select
+                id="account-role-filter"
+                className="search-input"
+                value={accountRoleFilter}
+                onChange={(event) => setAccountRoleFilter(event.target.value)}
+              >
+                <option value="all">All roles</option>
+                <option value="1">Client</option>
+                <option value="2">Artist</option>
+                <option value="3">Admin</option>
+              </select>
+            </label>
+          </div>
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
@@ -416,7 +503,7 @@ export default function AdminDashboard({
                 </tr>
               </thead>
               <tbody>
-                {users.map((user) => {
+                {filteredUsers.map((user) => {
                   const isActive = user.is_active !== false;
                   const isCurrentUser =
                     Number(user.user_id) === Number(currentUser.user_id);
@@ -442,6 +529,94 @@ export default function AdminDashboard({
                 })}
               </tbody>
             </table>
+          </div>
+        </section>
+      ) : (
+        <section className="admin-list">
+          <h2 className="serif-subheading">Payment history & reports</h2>
+          <p className="muted-small">
+            Payment totals are calculated from the recorded appointment deposits.
+          </p>
+          <div className="admin-payment-summary">
+            <article>
+              <span>Total received</span>
+              <strong>₱{totalPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+            </article>
+            <article>
+              <span>Outstanding deposits</span>
+              <strong>
+                ₱{outstandingDeposits.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              </strong>
+            </article>
+            <article>
+              <span>Appointments</span>
+              <strong>{appointments.length}</strong>
+            </article>
+          </div>
+          <div className="filter-bar">
+            <label className="muted-small" htmlFor="payment-search-date">
+              Search payment date
+              <input
+                id="payment-search-date"
+                type="date"
+                className="search-input"
+                value={paymentSearchDate}
+                onChange={(event) => setPaymentSearchDate(event.target.value)}
+              />
+            </label>
+            <span className="muted-small">{paymentRecords.length} records</span>
+          </div>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Appointment</th>
+                  <th>Client</th>
+                  <th>Payment date</th>
+                  <th>Method</th>
+                  <th>Deposit required</th>
+                  <th>Amount paid</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paymentRecords.map((appointment) => {
+                  const client = allUsers.find(
+                    (user) => Number(user.user_id) === Number(appointment.client_id)
+                  );
+                  const paymentType = paymentTypes.find(
+                    (type) =>
+                      Number(type.payment_type_id) ===
+                      Number(appointment.payment_type_id)
+                  );
+                  const paymentDate = new Date(
+                    appointment.payment_date || appointment.start_datetime
+                  );
+                  return (
+                    <tr key={appointment._id || appointment.appointment_id}>
+                      <td>{appointment.appointment_id}</td>
+                      <td>
+                        {client
+                          ? `${client.first_name} ${client.last_name}`
+                          : `Client #${appointment.client_id}`}
+                      </td>
+                      <td>
+                        {Number.isNaN(paymentDate.getTime())
+                          ? "—"
+                          : paymentDate.toLocaleDateString()}
+                      </td>
+                      <td>{appointment.payment_method || paymentType?.payment_method || "—"}</td>
+                      <td>₱{Number(appointment.deposit_required || 0).toFixed(2)}</td>
+                      <td>₱{Number(appointment.amount_paid || 0).toFixed(2)}</td>
+                      <td>{appointment.status || "Pending"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {paymentRecords.length === 0 && (
+              <p className="muted-copy">No payment records match this date.</p>
+            )}
           </div>
         </section>
       )}

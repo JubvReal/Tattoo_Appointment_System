@@ -613,6 +613,32 @@ th {
   text-transform: uppercase;
 }
 
+.admin-payment-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.admin-payment-summary article {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #2e2c29;
+  border-radius: 8px;
+  background: #0b0b0b;
+}
+
+.admin-payment-summary span {
+  color: #a89f91;
+  font-size: 0.8rem;
+}
+
+.admin-payment-summary strong {
+  color: #d4a373;
+  font-size: 1.2rem;
+}
+
 .admin-row-actions {
   flex-wrap: wrap;
 }

@@ -167,6 +167,27 @@ export default function App() {
             >
               Admin
             </button>
+            <button
+              type="button"
+              className={`nav-link ${activePage === "artist" ? "active" : ""}`}
+              onClick={() => setActivePage("artist")}
+            >
+              Artist view
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${activePage === "designs" ? "active" : ""}`}
+              onClick={() => setActivePage("designs")}
+            >
+              Designs
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${activePage === "appointment" ? "active" : ""}`}
+              onClick={() => setActivePage("appointment")}
+            >
+              Book appointment
+            </button>
           </div>
         ) : !isArtist ? (
           <div className="nav-links">
@@ -226,21 +247,30 @@ export default function App() {
 
       <main className="studio-main">
         {apiError && <p className="error-banner" role="alert">{apiError}</p>}
-        {isAdmin ? (
+        {isAdmin && activePage === "admin" ? (
           <AdminDashboard
             designs={designs}
             onDesignsChanged={setDesigns}
             artists={users.filter((user) => Number(user.user_type_id) === 2)}
+            appointments={appointments}
+            users={users}
+            paymentTypes={paymentTypes}
             currentUser={currentUser}
             onUsersChanged={setUsers}
           />
-        ) : isArtist ? (
+        ) : isArtist || (isAdmin && activePage === "artist") ? (
           <ArtistDashboard
-            appointments={appointments.filter(
-              (appointment) =>
-                Number(appointment.artist_id) === Number(currentUser.user_id)
+            appointments={
+              isAdmin
+                ? appointments
+                : appointments.filter(
+                    (appointment) =>
+                      Number(appointment.artist_id) === Number(currentUser.user_id)
+                  )
+            }
+            clients={users.filter((user) =>
+              [1, 3].includes(Number(user.user_type_id))
             )}
-            clients={users.filter((user) => Number(user.user_type_id) === 1)}
             designs={designs}
             onConfirmAppointment={(appointment) =>
               handleAppointmentDecision(appointment, "Confirmed")
